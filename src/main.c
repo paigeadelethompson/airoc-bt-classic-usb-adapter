@@ -1,7 +1,7 @@
 /* Bluetooth Classic (+LE) USB adapter -- controller-only firmware.
  *
  * CYW20819/CYW20820 have no native USB device peripheral.  On the
- * eval boards the USB connector goes to a USB-UART bridge (KitProg3)
+ * eval boards the USB connector goes to a USB-UART bridge (PSoC 5LP)
  * wired to the chip's HCI UART, so "USB adapter" here means: the
  * host sees a USB serial port, and over it the chip speaks standard
  * Bluetooth HCI (H4 transport) at HCI_UART_DEFAULT_BAUD (3 Mbaud,

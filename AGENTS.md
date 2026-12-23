@@ -1,0 +1,1 @@
+PSoC 5LP (CY8C5868LTI-LP039) USB HCI bridge + CYW20819/CYW20820 controller firmware. Both EVBs. KitProg3 = stock programmer firmware only. No RP2040/ESP32. PlatformIO via platform-airoc; pio run / pio run -d psoc5lp-bridge.

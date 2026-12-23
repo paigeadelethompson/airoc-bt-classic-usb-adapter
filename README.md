@@ -13,7 +13,7 @@ firmware can change that:
 
 - 20819/20820: serial interfaces are HCI UART, PUART, I2C, SPI,
   PCM.  The USB connector on the EVBs goes to a USB-UART bridge
-  (KitProg3), not to the Bluetooth chip.
+  (PSoC 5LP), not to the Bluetooth chip.
 - 20829: LE-only (no Classic at all), SCBs are UART/I2C/SPI, no
   USB block in the datasheet.  It would also need the separate
   PDL framework, which this platform does not have yet.
@@ -30,14 +30,15 @@ standard HCI adapter out of the box, patch RAM (.hcd) aside.
 
 So this sample is the closest thing the preferred chips can do:
 controller-only firmware speaking standard HCI H4 over the HCI
-UART, which on an EVB reaches the host through the KitProg3
+UART, which on an EVB reaches the host through the PSoC 5LP
 USB-serial bridge.
 
 ## Build / flash
 
 ```sh
-pio run -d examples/bt-classic-usb-adapter -e cyw20819
-pio run -d examples/bt-classic-usb-adapter -e cyw20819 -t upload
+pio run -e cyw20819
+pio run -e cyw20819 -t upload
+pio run -d psoc5lp-bridge   # PSoC 5LP USB HCI bridge, both EVBs
 # or -e cyw20820
 ```
 
@@ -63,7 +64,7 @@ sudo btattach -B /dev/ttyUSB0 -S 3000000 -P h4
 bluetoothctl   # adapter appears as hciN, BR/EDR + LE
 ```
 
-(Use whichever tty the KitProg3 HCI UART enumerates as; the other
+(Use whichever tty the PSoC 5LP HCI UART enumerates as; the other
 port is PUART/debug.)
 
 ### FreeBSD (the gap)
@@ -88,11 +89,29 @@ of:
    ```
    (Exact node naming per `dmesg`/`ngctl list` on your system;
    not verified here — no such hardware in the test VM.)
-2. **A bridge MCU** between USB and the 20819: USB device stack
-   presenting HCI class (e0/01/01) on one side, H4 over UART at
-   3 Mbaud with CTS/RTS and reset/CTS-strap control on the other.
-   That bridge firmware is not in this repo; this sample is the
-   20819/20820 half of that design.
+2. **The PSoC 5LP USB HCI bridge in this repo** (`psoc5lp-bridge/`):
+   reprogram the EVB's own USB chip (PSoC 5LP) to present
+   USB HCI class (e0/01/01) to the host and speak H4 over UART at
+   3 Mbaud to the 20819/20820, with CTS/reset strap control. Together
+   with the controller firmware above, that is the USB adapter:
+   host ng_ubt/btusb <-> PSoC 5LP USB HCI bridge <-> H4 UART <-> 20819/20820.
+   Build: `pio run -d psoc5lp-bridge` (platform-airoc,
+   board=psoc5lp, envs psoc5lp-cyw20819 + psoc5lp-cyw20820; both
+   EVBs share CYW9BTM2BASE2 baseboard, PSoC 5LP CY8C5868LTI-LP039
+   U12, SW5, HCI/PUART LEDs - Infineon 002-35512 for 20820 kit).
+   Honest state 2026-12-23: USBFS device and UDB UART are
+   implemented register-level (no stubs), pio run succeeds both
+   envs, host tests pass - but hardware unverified: never
+   flashed, never enumerated. Bootloadable placement is sourced
+   from the stock kitprog3.cyacd (bootloader rows 0-49, app1
+   slot rows 50-535 at 0x3200, metadata last 64 B of flash) and
+   implemented: the bridge links at 0x3200 and make_cyacd.py
+   refuses out-of-slot images. Target is only the PSoC 5LP on
+   the EVB; flash/restore via the EVB's own USB bootloader
+   (fw-loader), no separate PSoC board. Details,
+   pin sources, and remaining unknowns: psoc5lp-bridge/docs/
+   PSOC5LP.md. Back up stock KitProg3.cyacd before any flash;
+   restore via mode-button bootloader + fw-loader --update-kp3.
 3. Linux host as above.
 
 ## Limitations
