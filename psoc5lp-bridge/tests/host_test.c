@@ -1,5 +1,8 @@
-/* Host test: bridge.c + descriptors.c with fake board/USB hooks. */
+/* Host test: bridge.c + descriptors.c with fake board/USB hooks,
+ * plus app_switch.h pure logic (toggle window, metadata patch).
+ * The SPC sequence in app_switch.c is not host-testable. */
 #include "bridge.h"
+#include "../src/psoc5lp/app_switch.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -72,5 +75,21 @@ int main(void){
   assert(usb_out_type==H4_SCO && usb_out_len==6);
   /* reset sequence strapped RTS high then released, RST pulsed */
   assert(rst_level==0);
+  /* flip-back toggle window: stock >100 ms and <2000 ms */
+  assert(!app_switch_press_is_toggle(0));
+  assert(!app_switch_press_is_toggle(100));
+  assert(app_switch_press_is_toggle(101));
+  assert(app_switch_press_is_toggle(1999));
+  assert(!app_switch_press_is_toggle(2000));
+  assert(!app_switch_press_is_toggle(2001));
+  /* metadata patch: only active bytes at offset 208 change */
+  uint8_t app1[256], app2[256], app1_orig[256], app2_orig[256];
+  for(int i=0;i<256;i++){app1[i]=(uint8_t)i;app2[i]=(uint8_t)(255-i);}
+  app1[208]=0; app2[208]=1; /* bridge active before flip */
+  memcpy(app1_orig,app1,256); memcpy(app2_orig,app2,256);
+  app_switch_patch_metadata(app1,app2);
+  assert(app1[208]==1 && app2[208]==0);
+  app1[208]=app1_orig[208]; app2[208]=app2_orig[208];
+  assert(!memcmp(app1,app1_orig,256) && !memcmp(app2,app2_orig,256));
   printf("host tests pass\n"); return 0;
 }

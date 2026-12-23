@@ -134,6 +134,18 @@ static const uint16_t usb_sie_ep_off[9] = {
 #define EP0_CR_OUT 0x20
 #define EP0_CR_ACKED 0x10
 
+/* ---- SPC flash programming, cache, reset (Arch TRM ch.41/34,
+ * Registers TRM).  Used by app_switch.c flip-back.  PM_ACT_CFG0
+ * (above) and PM_STBY_CFG0 bit3 enable clk_spc. ---- */
+#define SPC_CPU_DATA REG8(0x40004720u)
+#define SPC_SR REG8(0x40004722u) /* [7:2] status [1] idle [0] data-ready */
+#define SPC_SR_DATA_READY 0x01u
+#define SPC_SR_IDLE 0x02u
+#define PM_STBY_CFG0 REG8(0x400043b0u)
+#define PANTHER_WAITPIPE REG8(0x40080004u) /* bit0: flash wait-pipe enable */
+#define CACHE_CC_CTL REG8(0x40004800u) /* bit2: cache flush */
+#define RESET_CR2 REG8(0x400046f6u) /* bit0: software reset */
+
 /* ---- UDB working registers (bank B1 stripe) ---- */
 #define UDB_B1(reg, n) REG8(0x40006500u + 0x10u * (reg) + (n))
 /* reg indices: A0=0 A1=1 D0=2 D1=3 F0=4 F1=5 ST=6 CTL=7 MSK=8 ACTL=9 */

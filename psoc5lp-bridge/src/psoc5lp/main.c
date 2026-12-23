@@ -1,8 +1,28 @@
 /* PSoC 5LP (CY8C5868LTI-LP039) USB HCI bridge for CYW20819 and
- * CYW20820 EVBs.  Replaces the stock KitProg3 programmer firmware
- * application; the stock bootloader stays and is the restore path
- * (hold SW5 through reset: bootloader sees ModeSwitchPin low
- * >100 ms at entry and waits for fw-loader --update-kp3).
+ * CYW20820 EVBs.  This firmware lives in app2, the custom/DAPLink
+ * slot (0x19800-0x217FF, metadata row 1022; see platformio.ini,
+ * custom_psoc5lp_app_slot=2).  Stock KitProg3 stays intact in
+ * app1 and the stock bootloader is untouched; installing the
+ * bridge overwrites DAPLink, not KitProg3.  Buttons, board-
+ * verified on the EVB: tap = reset; hold SW5 down and release
+ * = mode toggle (stock KitProg3 <-> app2; LED flashing =
+ * KitProg3, solid = app2 slot, per board observation -- guide
+ * LED mappings do not match this EVB; guide 002-36452 claims
+ * SW5 mode
+ * select is not used on this board, which is wrong on the
+ * actual hardware); hold while plugging in = bootloader.
+ * The KitProg3 -> app2 direction is stock firmware checking
+ * the magic words the platform startup emits in vector words
+ * 8/9.  The app2 -> KitProg3 flip-back is this firmware's job
+ * and is implemented in app_switch.c: hold SW5 >100 ms and
+ * <2000 ms (stock toggle timing), on release rewrite the
+ * metadata rows via SPC flash writes (app1 active, app2
+ * inactive), verify, detach USB, reset.  On any SPC failure
+ * it does not reset: 3 LED blinks and the bridge keeps
+ * running; recovery is hold SW5 while plugging in or the
+ * bootloader host's --set-active 1.  Hardware-unverified:
+ * never flashed, never enumerated, flip-back has never run
+ * on a board.  Do not claim it works.
  *
  * Clock plan (Creator ClockSetup sequences from reference
  * projects, values adapted):
@@ -20,6 +40,7 @@
  * under the stock bootloader (clocks already configured by it)
  * and from reset defaults.
  */
+#include "app_switch.h"
 #include "bridge.h"
 #include "psoc5lp_pins.h"
 #include "psoc5lp_regs.h"
@@ -91,6 +112,13 @@ static void gpio_init(void) {
     pin_set_dm(PIN_SWCLK_PORT, PIN_SWCLK_BIT, DM_HIZ_DIG);
 }
 
+/* Solid while the bridge is running and USB-configured
+ * (bridge_task passes usb_hci_ready()): solid LED = app2 slot,
+ * flashing = KitProg3, per board observation.  Both LED pins
+ * are driven (LED_HCI P1.3/D15, LED_STATUS P1.4/D5 per the
+ * platform pin map); which one is read as the mode LED and
+ * physical polarity are hardware-unverified.  The only blink
+ * is app_switch.c's 3-blink flip-back error pattern. */
 void board_led(bool on) {
     pin_write(PIN_LED_HCI_PORT, PIN_LED_HCI_BIT, on);
     pin_write(PIN_LED_STATUS_PORT, PIN_LED_STATUS_BIT, on);
@@ -122,10 +150,22 @@ int main(void) {
         uart_rx_pump();
         usb_hci_task();
         bridge_task();
-        /* Long-press SW5 (>2 s): reset while held.  The stock
-         * bootloader samples ModeSwitchPin at entry; held
-         * >100 ms it stays in bootloader mode for fw-loader
-         * restore.  Keep holding until the status LED blinks. */
+        /* SW5, matching stock toggle timing:
+         * - Hold >100 ms and <2000 ms, release: flip-back to
+         *   KitProg3 (app1) via app_switch.c.  Acted on
+         *   release, like stock.  On success it resets and
+         *   never returns; on failure it blinks 3x and returns
+         *   with the bridge still running.
+         * - Long-press (>2 s): reset while held, so the stock
+         *   bootloader -- which samples ModeSwitchPin at entry
+         *   and stays in bootloader mode if held >100 ms -- can
+         *   take over for fw-loader / bootloader-host restore.
+         *   Keep holding through the reset.
+         * - Tap (<=100 ms): unhandled here; board tap = reset
+         *   is the reset button, not SW5.
+         * No debounce beyond the 100 ms window: bounce is
+         * ms-scale at the edges, and a release-edge bounce
+         * after a real hold just triggers the intended flip. */
         if (board_recovery_requested()) {
             if (!btn_since) btn_since = board_millis() | 1u;
             if (board_millis() - btn_since > 2000u) {
@@ -133,8 +173,11 @@ int main(void) {
                 SCB_AIRCR = 0x05fa0004u; /* SYSRESETREQ */
                 for (;;) {}
             }
-        } else {
+        } else if (btn_since) {
+            uint32_t held_ms = board_millis() - btn_since;
             btn_since = 0;
+            if (app_switch_press_is_toggle(held_ms))
+                app_switch_flip_to_app1();
         }
     }
 }
