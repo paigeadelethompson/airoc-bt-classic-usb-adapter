@@ -105,8 +105,14 @@ of:
    flashed, never enumerated. Bootloadable placement is sourced
    from the stock kitprog3.cyacd (bootloader rows 0-49, app1
    slot rows 50-535 at 0x3200, metadata last 64 B of flash) and
-   implemented: the bridge links at 0x3200 and make_cyacd.py
-   refuses out-of-slot images. Target is only the PSoC 5LP on
+   implemented: the bridge links at 0x3200 and the platform's
+   make_cyacd.py (platform-airoc builder/psoc5lp/) refuses
+   out-of-slot images. Build tooling and pin mapping live in
+   platform-airoc, not here: .cyacd generation is
+   builder/psoc5lp/make_cyacd.py, and psoc5lp_pins.h is generated
+   at build time from builder/pins/psoc5lp_cyw9btm2base2.json
+   (override per project with custom_psoc5lp_pins). This repo is
+   firmware sources + platformio.ini + docs only. Target is only the PSoC 5LP on
    the EVB; flash/restore via the EVB's own USB bootloader
    (fw-loader), no separate PSoC board. Details,
    pin sources, and remaining unknowns: psoc5lp-bridge/docs/

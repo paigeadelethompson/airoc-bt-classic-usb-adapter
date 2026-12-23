@@ -78,7 +78,11 @@ Every port.bit from the stock KitProg3 firmware design file
 (Infineon/KitProg3 `KitProg3.cydsn/KitProg3.cydwr` alias +
 Port Format), cross-checked against CYW920820M2EVB-01 guide
 002-35512 Table 23 and CYW920819M2EVB-01 guide 002-36452.
-Full table with aliases in `src/psoc5lp/psoc5lp_pins.h`.
+Full table with aliases in the platform pin definition
+`builder/pins/psoc5lp_cyw9btm2base2.json` (platform-airoc);
+the builder generates `psoc5lp_pins.h` into the build dir at
+build time (override with `custom_psoc5lp_pins = <pins.json>`
+in platformio.ini). No hand-written pin header in this repo.
 HCI TX P12.6, RX P12.7, RTS P1.6, CTS P15.5; RST_N P12.4;
 SWDIO P12.2, SWCLK P12.3; SW5 P1.2; LEDs D15 P1.3, D16
 P1.5, D5 P1.4; USB D+ P15.6, D- P15.7, VBUS sense P1.7.
@@ -114,7 +118,9 @@ routine address, last bootloader row (49), app length.
 `custom_psoc5lp_app_offset=0x3200` /
 `custom_psoc5lp_app_max_len=0x1E600` in platformio.ini link
 the bridge into the app1 slot (vector table at 0x3200, VTOR
-set in Reset_Handler); `tools/make_cyacd.py` emits only app
+set in Reset_Handler); the platform's `make_cyacd.py`
+(platform-airoc `builder/psoc5lp/`, invoked by the framework
+post-build; this repo carries no build scripts) emits only app
 rows + metadata row 1023 and refuses images overlapping the
 bootloader, exceeding the slot, or lacking a sane vector
 table.  Verified mechanically against the stock image (both
@@ -135,7 +141,8 @@ app2 stays intact unless the bridge image grows past
 - Restore: bootloader mode + `fw-loader --update-kp3` with
   the stock image, through the EVB's own USB.
 - Bootloader overwrite = brick with no recovery path in this
-  workflow.  That is why make_cyacd.py refuses out-of-slot
+  workflow.  That is why the platform's make_cyacd.py refuses
+out-of-slot
   images; do not bypass it.
 - While bridge firmware is loaded, stock programmer
   functions are gone: no USB-UART (HCI or PUART), no
